@@ -383,6 +383,33 @@ document.addEventListener('securitypolicyviolation',function(e){console.warn('CS
 .rl-ok .rl-state{color:#047857}
 .rl-wait .rl-state,.rl-none .rl-state{color:#6b7280}
 .set-err{color:#c2410c}
+/* 📥 エルメ取り込み（全体管理者のみ・2026-12-03・久留米移行 E2） */
+.ei-lead{font-size:13px;color:#4b5563;line-height:1.7;margin:2px 0 10px}
+.ei-store{display:flex;align-items:center;gap:8px;font-size:13px;color:#374151;margin-bottom:10px}
+.ei-store select{font-size:16px;padding:8px 10px;border:1px solid #cdd6d4;border-radius:9px;background:#fff;color:#1f2937;min-height:44px}
+.ei-state{font-size:15px;font-weight:800;color:#1f2937;margin:4px 0 2px}
+.ei-state.ei-run{color:#0b5c55}.ei-state.ei-ng{color:#b42318}.ei-state.ei-ok{color:#15803d}
+.ei-phase{font-size:13px;color:#374151;margin-bottom:8px}
+.ei-steps{display:flex;gap:4px;margin:6px 0 12px}
+.ei-steps span{flex:1;font-size:11.5px;text-align:center;padding:5px 2px;border-radius:6px;background:#f3f4f6;color:#4b5563}
+.ei-steps span.ei-done{background:#e6f2f0;color:#0b5c55}
+.ei-steps span.ei-now{background:#0b5c55;color:#fff;font-weight:700}
+.ei-counts{width:100%;border-collapse:collapse;font-size:13px;margin:4px 0 10px;font-variant-numeric:tabular-nums}
+.ei-counts th{text-align:left;font-weight:400;color:#4b5563;padding:6px 0;border-bottom:1px solid #eef2f1}
+.ei-counts td{text-align:right;color:#1f2937;font-weight:700;padding:6px 0;border-bottom:1px solid #eef2f1}
+.ei-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.ei-btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid transparent;font-weight:700;font-size:14px;cursor:pointer}
+.ei-btn:focus-visible{outline:2px solid #0b5c55;outline-offset:2px}
+.ei-btn:disabled{opacity:.5;cursor:default}
+.ei-btn.ei-main{background:#0b5c55;color:#fff}
+.ei-btn.ei-sub{background:#eef2f1;color:#334155;border-color:#dfe7e5}
+.ei-btn.ei-warn{background:#fff;color:#b42318;border-color:#f1c8c2}
+.ei-auto{display:flex;align-items:center;gap:8px;font-size:13px;color:#374151;margin-top:10px;min-height:44px}
+.ei-auto input{width:20px;height:20px;accent-color:#0b5c55}
+.ei-msg{font-size:13px;font-weight:700;min-height:18px;margin:8px 2px 0}
+.ei-msg.ok{color:#15803d}.ei-msg.ng{color:#b42318}
+.ei-hist{font-size:12.5px;color:#374151;border-top:1px solid #eef2f1;padding:8px 2px;display:flex;justify-content:space-between;gap:8px}
+.ei-hist span:last-child{color:#4b5563;text-align:right}
 /* カード（メニュー／アーティスト／店舗・シフト共通） */
 .set-card{background:#fff;border:1px solid #e6eceb;border-radius:12px;padding:12px 14px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
 .set-card.set-off{opacity:.55}
@@ -1640,6 +1667,7 @@ var NAV_GROUPS = [
       { label:'🤖 AI向け情報',           fn:'showAiContext', mgr:true },
       { label:'🔗 LINE接続',            fn:'showLineConnect', platformAdmin:true },
       { label:'📝 更新履歴',            fn:'showReleaseLog', platformAdmin:true },
+      { label:'📥 エルメ取り込み',       fn:'showElmeImport', platformAdmin:true },
       { label:'👥 スタッフ',             fn:'showUsers', mgr:true },
       { label:'ℹ️ システム情報',         fn:'showSystemInfo' },
       { label:'🧭 初期設定',             fn:'showSetup',  mgr:true } ] }
@@ -8668,6 +8696,214 @@ function renderReleaseLog(sb, items, lastIso){
   }).join('');
   sb.innerHTML = head + html + '</div>';
 }
+/* ============================================================================
+   📥 エルメ取り込み（全体管理者のみ・2026-12-03・久留米移行 E2）。
+   エルメの友だち・タグ・対応ステータス・ブロック状態を自前へ取り込む。書き込みは全部 import-elme-friends 経由（画面は呼ぶだけ）。
+   お客様へは何も送らない。表示する値は esc()、操作は data-ei とイベント委譲。
+   ============================================================================ */
+var EI = { storeId: '', runs: [], busy: false, auto: false, timer: null, msg: '', msgOk: true };
+var EI_PHASES = [['friends', '友だち'], ['tags', 'タグ'], ['tag_members', 'タグの付け方'], ['statuses', '対応ステータス'], ['blocks', 'ブロック確認']];
+var EI_COUNT_LABELS = [
+  ['friends_new', '新しく作ったお客様'], ['friends_filled', '空いた欄を埋めたお客様'], ['friends_same', 'もとからいて変更なしのお客様'],
+  ['friends_skipped', '読めなかった友だちの行'], ['friend_map_changed', 'エルメの友だち番号が変わった人'],
+  ['tags_new', '新しく作ったタグ'], ['tags_found', 'もとからあったタグ'], ['tags_skipped', '読めなかったタグ'],
+  ['tag_links_new', '付けたタグ（人×タグ）'], ['tag_links_no_customer', 'タグはあるが友だち一覧に無い人'],
+  ['status_noted', '対応ステータスを控えた人'], ['status_labels_new', '対応ラベルを付けた人'],
+  ['block_noted', 'ブロック状態を確かめた人'], ['block_marked', 'ブロック中の印を付けた人'], ['block_cleared', 'ブロックの印を外した人']
+];
+var EI_REASONS = {
+  'no_auth': 'ログインし直してください。', 'invalid_token': 'ログインし直してください。',
+  'forbidden_platform_admin': 'エルメ取り込みは全体管理者だけが使えます。',
+  'bad_store': '店が見つかりません。', 'no_elme_key': 'この店のエルメの鍵（読み取り専用）がまだ登録されていません。',
+  'already_running': 'この会社では取り込みがすでに動いています。続きを進めるか、止めてから始めてください。',
+  'not_found': '取り込みの記録が見つかりません。', 'still_running': '動いている取り込みは戻せません。先に「止める」を押してください。',
+  'confirm_required': '戻す前の確認が済んでいません。', 'bad_origin': 'この画面からは操作できません。',
+  'elme_auth': 'エルメの鍵が使えませんでした。読み取り専用の鍵が正しいか確かめてください。',
+  'elme_network': 'エルメにつながりませんでした。時間をおいて「続きを進める」を押してください。',
+  'elme_bad_shape': 'エルメの返事の形が想定と違ったため止めました。開発担当に連絡してください。',
+  'elme_bad_json': 'エルメの返事を読めなかったため止めました。開発担当に連絡してください。',
+  'stopped_by_admin': '管理者が止めました。', 'run_not_running': 'この取り込みは動いていません。'
+};
+function eiReasonText(code){
+  var c = String(code || '');
+  if (Object.prototype.hasOwnProperty.call(EI_REASONS, c)) return EI_REASONS[c];
+  if (/^elme_http_\d+$/.test(c)) return 'エルメが失敗を返したため止めました（' + c.slice(10) + '）。時間をおいて、新しく始め直してください。';
+  if (/^db_/.test(c)) return '自前の DB への書き込みに失敗したため止めました。開発担当に連絡してください。';
+  return '操作に失敗しました。時間をおいてもう一度お試しください。';
+}
+function eiCall(action, extra){
+  return fetch(SB_URL + '/functions/v1/import-elme-friends', {
+    method: 'POST',
+    headers: Object.assign({ 'Content-Type': 'application/json' }, hdr()),
+    body: JSON.stringify(Object.assign({ action: action }, extra || {}))
+  }).then(function(res){
+    return res.json().catch(function(){ return {}; }).then(function(j){
+      if (!res.ok && !(j && j.result)) { var e = new Error(eiReasonText(j && j.reason)); e.ei = j; throw e; }
+      return j;
+    });
+  });
+}
+function eiAlive(){ return !!document.getElementById('eiCard'); }   // 別のタブへ移ったら、自動で進めるのをやめる
+function eiCurrent(){ return EI.runs[0] || null; }
+function eiStores(){ return Object.keys(STORE_MAP || {}).map(function(k){ return STORE_MAP[k]; }); }
+function eiFmt(iso){
+  if (!iso) return '';
+  var d = new Date(iso); if (isNaN(d.getTime())) return '';
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2);
+}
+function eiPhaseText(run){
+  var c = run && run.cursor || {};
+  var n = function(k){ return Number((run.counts || {})[k]) || 0; };
+  var friends = n('friends_new') + n('friends_filled') + n('friends_same');
+  if (run.status === 'done') return 'すべての段階が終わりました。';
+  if (c.phase === 'friends') return '友だちを読み込み中（' + (Number(c.page) || 1) + 'ページ目・1ページ500人）';
+  if (c.phase === 'tags') return 'タグの一覧を読み込み中';
+  if (c.phase === 'tag_members') return 'タグの付け方を読み込み中（' + ((Number(c.index) || 0) + 1) + '個目のタグ）';
+  if (c.phase === 'statuses') return '対応ステータスを読み込み中（' + ((Number(c.index) || 0) + 1) + 'つ目のステータス）';
+  if (c.phase === 'blocks') return 'ブロック状態を確認中（' + (Number(c.index) || 0) + ' / ' + friends + '人）';
+  return '';
+}
+function eiStepsHtml(run){
+  var now = run && run.cursor ? run.cursor.phase : '';
+  var idx = -1; EI_PHASES.forEach(function(p, i){ if (p[0] === now) idx = i; });
+  if (run && run.status === 'done') idx = EI_PHASES.length;
+  return '<div class="ei-steps" aria-label="取り込みの段階">' + EI_PHASES.map(function(p, i){
+    var cls = i < idx ? 'ei-done' : (i === idx && run.status === 'running' ? 'ei-now' : '');
+    return '<span class="' + cls + '"' + (cls === 'ei-now' ? ' aria-current="step"' : '') + '>' + esc(p[1]) + '</span>';
+  }).join('') + '</div>';
+}
+function eiRender(){
+  var sb = document.getElementById('setBody'); if (!sb) return;
+  var stores = eiStores();
+  var run = eiCurrent();
+  var state = !run ? { t: 'まだ取り込んでいません', c: '' }
+    : run.status === 'running' ? { t: '取り込み中', c: 'ei-run' }
+    : run.status === 'done' ? { t: '取り込みが終わりました（' + eiFmt(run.finished_at) + '）', c: 'ei-ok' }
+    : run.status === 'rolled_back' ? { t: '戻しました（' + eiFmt(run.finished_at) + '）', c: '' }
+    : { t: '止まりました', c: 'ei-ng' };
+  var counts = run && run.counts || {};
+  var rows = EI_COUNT_LABELS.filter(function(l){ return counts[l[0]] !== undefined; }).map(function(l){
+    return '<tr><th scope="row">' + esc(l[1]) + '</th><td>' + esc(Number(counts[l[0]]).toLocaleString('ja-JP')) + '</td></tr>';
+  }).join('');
+  var rb = counts.rollback || null;
+  var rbHtml = rb ? '<div class="ei-lead">戻した数：お客様 ' + esc(rb.customers) + '人（動きがあって残した人 ' + esc(rb.customers_kept) + '人）・タグの付け方 '
+    + esc(rb.tag_links) + '件・タグ ' + esc(rb.tags) + '個・対応ラベル ' + esc(rb.labels) + '件</div>' : '';
+  var running = run && run.status === 'running';
+  var canRollback = run && (run.status === 'done' || run.status === 'failed');
+  var hist = EI.runs.slice(1).map(function(r){
+    var st = { running: '取り込み中', done: '終わった', failed: '止まった', rolled_back: '戻した' }[r.status] || r.status;
+    return '<div class="ei-hist"><span>' + esc(eiFmt(r.created_at)) + ' に開始</span><span>' + esc(st) + '</span></div>';
+  }).join('');
+  sb.innerHTML = '<div class="set-card" id="eiCard">'
+    + '<div class="rl-head">📥 エルメ取り込み（久留米移行）</div>'
+    + '<div class="ei-lead">エルメの友だち・タグ・対応ステータス・ブロック状態を、この店の顧客台帳へ取り込みます。'
+    + '<b>お客様へは何も送りません。</b>もとからある値・スタッフが付けたラベルは上書きしません。何度流しても人やタグは増えません。</div>'
+    + (stores.length < 2
+        ? '<div class="ei-store">店：<b>' + esc((stores[0] || {}).name || '') + '</b></div>'
+        : '<label class="ei-store">店：<select id="eiStore">'
+          + stores.map(function(s){ return '<option value="' + esc(s.id) + '"' + (s.id === EI.storeId ? ' selected' : '') + '>' + esc(s.name || '') + '</option>'; }).join('')
+          + '</select></label>')
+    + '<div class="ei-state ' + state.c + '" role="status">' + esc(state.t) + '</div>'
+    + (run ? '<div class="ei-phase">' + esc(eiPhaseText(run)) + '</div>' + eiStepsHtml(run) : '')
+    + (run && run.status === 'failed' && run.last_error ? '<div class="ei-msg ng">' + esc(eiReasonText(run.last_error)) + '</div>' : '')
+    + (rows ? '<table class="ei-counts"><tbody>' + rows + '</tbody></table>' : '')
+    + rbHtml
+    + '<div class="ei-actions">'
+    + (running
+        ? '<button type="button" class="ei-btn ei-main" data-ei="step"' + (EI.busy ? ' disabled' : '') + '>' + (EI.busy ? '進めています…' : '続きを進める') + '</button>'
+          + '<button type="button" class="ei-btn ei-sub" data-ei="stop"' + (EI.busy ? ' disabled' : '') + '>止める</button>'
+        : '<button type="button" class="ei-btn ei-main" data-ei="start"' + (EI.busy ? ' disabled' : '') + '>取り込みを始める</button>')
+    + (canRollback ? '<button type="button" class="ei-btn ei-warn" data-ei="rollback"' + (EI.busy ? ' disabled' : '') + '>この取り込みを戻す</button>' : '')
+    + '</div>'
+    + (running ? '<label class="ei-auto"><input type="checkbox" id="eiAuto"' + (EI.auto ? ' checked' : '') + '>終わるまで自動で続けて進める（この画面を開いたままにしてください）</label>' : '')
+    + '<div class="ei-msg ' + (EI.msgOk ? 'ok' : 'ng') + '" aria-live="polite">' + esc(EI.msg) + '</div>'
+    + (hist ? '<div class="ei-lead" style="margin-top:12px">これまでの取り込み</div>' + hist : '')
+    + '</div>';
+}
+function eiSetMsg(text, ok){ EI.msg = text || ''; EI.msgOk = ok !== false; }
+function eiRefresh(){
+  if (!EI.storeId) { eiRender(); return Promise.resolve(); }
+  return eiCall('status', { store_id: EI.storeId }).then(function(j){
+    EI.runs = Array.isArray(j.runs) ? j.runs : [];
+    eiRender();
+  }).catch(function(e){ eiSetMsg(e.message, false); eiRender(); });
+}
+function showElmeImport(el){
+  if (el && typeof setActiveNav === 'function') setActiveNav(el);
+  if (typeof hideAllViews === 'function') hideAllViews();
+  var sv = document.getElementById('setView'); if (sv) sv.style.display = 'block';
+  var sub = document.getElementById('setSubTabs'); if (sub) sub.style.display = 'none';
+  var sb = document.getElementById('setBody'); if (!sb) return;
+  if (window.IS_PLATFORM_ADMIN !== true){
+    sb.innerHTML = '<div class="set-ph">エルメ取り込みは全体管理者だけが使えます。</div>';
+    return;
+  }
+  EI.auto = false; if (EI.timer) { clearTimeout(EI.timer); EI.timer = null; }
+  sb.innerHTML = '<div class="set-ph">読み込み中…</div>';
+  var prep = (typeof ensureStoreMap === 'function') ? ensureStoreMap() : Promise.resolve();
+  prep.then(function(){
+    var stores = eiStores();
+    if (!stores.length){ sb.innerHTML = '<div class="set-ph">店が見つかりません。</div>'; return; }
+    var cur = stores.filter(function(s){ return s.id === EI.storeId; })[0] || stores[0];
+    EI.storeId = cur.id;
+    eiSetMsg('');
+    return eiRefresh();
+  }).catch(function(e){ sb.innerHTML = '<div class="set-ph">読み込めませんでした（' + esc(e && e.message ? e.message : e) + '）。</div>'; });
+}
+function eiStep(){
+  var run = eiCurrent();
+  if (!run || run.status !== 'running' || EI.busy || !eiAlive()) return;
+  EI.busy = true; eiSetMsg('進めています（1回約40秒）…'); eiRender();
+  eiCall('step', { run_id: run.id }).then(function(j){
+    EI.busy = false;
+    var r = j.result || {};
+    if (j.run) EI.runs[0] = j.run;
+    if (r.state === 'done') { EI.auto = false; eiSetMsg('取り込みが終わりました。件数をエルメと突き合わせてください。'); }
+    else if (r.state === 'failed') { EI.auto = false; eiSetMsg(eiReasonText(r.reason), false); }
+    else if (r.state === 'conflict') { EI.auto = false; eiSetMsg('別の画面で同じ取り込みが進められています。画面を開き直してください。', false); }
+    else if (r.state === 'wait') { eiSetMsg('エルメの読み取りの上限に当たりました。' + Math.ceil((r.waitMs || 60000) / 1000) + '秒待ってから続けます。'); }
+    else { eiSetMsg('ここまで進みました。'); }
+    eiRender();
+    if (EI.auto && eiAlive() && (r.state === 'progress' || r.state === 'wait')) {
+      EI.timer = setTimeout(function(){ EI.timer = null; eiStep(); }, r.state === 'wait' ? (r.waitMs || 60000) : 500);
+    }
+  }).catch(function(e){ EI.busy = false; EI.auto = false; eiSetMsg(e.message, false); eiRefresh(); });
+}
+document.addEventListener('click', async function(ev){
+  var b = ev.target && ev.target.closest ? ev.target.closest('[data-ei]') : null;
+  if (!b || !eiAlive() || EI.busy) return;
+  var act = b.getAttribute('data-ei');
+  var run = eiCurrent();
+  if (act === 'start') {
+    var name = (eiStores().filter(function(s){ return s.id === EI.storeId; })[0] || {}).name || '';
+    if (!(await askConfirm({ title: 'エルメ取り込みを始める', body: name + ' に、エルメの友だち・タグ・対応ステータス・ブロック状態を取り込みます。\nお客様へは何も送りません。', ok: '始める', cancel: 'やめる' }))) return;
+    if (!eiAlive() || EI.busy) return;
+    EI.busy = true; eiSetMsg('始めています…'); eiRender();
+    eiCall('start', { store_id: EI.storeId }).then(function(){
+      EI.busy = false; eiSetMsg('始めました。「続きを進める」か、自動で続けるにチェックを入れてください。'); return eiRefresh();
+    }).catch(function(e){ EI.busy = false; eiSetMsg(e.message, false); eiRefresh(); });
+  } else if (act === 'step') {
+    eiStep();
+  } else if (act === 'stop' && run) {
+    if (!(await askConfirm({ title: '取り込みを止める', body: '取り込んだ分はそのまま残ります。戻すときは、止めたあとに「この取り込みを戻す」を押してください。', ok: '止める', cancel: 'やめる' }))) return;
+    if (!eiAlive() || EI.busy) return;
+    EI.auto = false; if (EI.timer) { clearTimeout(EI.timer); EI.timer = null; }
+    EI.busy = true; eiRender();
+    eiCall('stop', { run_id: run.id }).then(function(){ EI.busy = false; eiSetMsg('止めました。'); return eiRefresh(); })
+      .catch(function(e){ EI.busy = false; eiSetMsg(e.message, false); eiRefresh(); });
+  } else if (act === 'rollback' && run) {
+    if (!(await askConfirm({ title: 'この取り込みを戻す', body: 'この取り込みで作ったお客様・タグ・付けたタグや対応ラベル・ブロックの印を消します。\n取り込みのあとに予約・会話・名前の変更などがあったお客様は消しません。もとからあった値には触りません。', ok: '戻す', cancel: 'やめる', danger: true }))) return;
+    if (!eiAlive() || EI.busy) return;
+    EI.busy = true; eiSetMsg('戻しています…'); eiRender();
+    eiCall('rollback', { run_id: run.id, confirm: true }).then(function(){ EI.busy = false; eiSetMsg('戻しました。'); return eiRefresh(); })
+      .catch(function(e){ EI.busy = false; eiSetMsg(e.message, false); eiRefresh(); });
+  }
+});
+document.addEventListener('change', function(ev){
+  var t = ev.target; if (!t || !eiAlive()) return;
+  if (t.id === 'eiStore') { EI.storeId = t.value; EI.auto = false; eiSetMsg(''); eiRefresh(); }
+  else if (t.id === 'eiAuto') { EI.auto = !!t.checked; if (EI.auto) eiStep(); else if (EI.timer) { clearTimeout(EI.timer); EI.timer = null; } }
+});
 /* 後方互換：旧 showSettings は「お店の基本」を開く（gotoSubtab等から呼ばれても安全に着地）。 */
 function showSettings(el){ openSettings('store', el); }
 
