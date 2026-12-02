@@ -494,7 +494,8 @@ svg.m.lip{color:var(--lip)}svg.m.retouch{color:var(--retouch)}
 <dialog class="sheet" id="sheet" aria-labelledby="sheetTitle"><div class="sheet-in" id="sheetBody"></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toastText"></span><button type="button" id="toastBtn" hidden></button></div>
 
-<script src="staff.logic.js"></script>
+<!-- ?v= は staff.logic.js の中身の印（sha1 の先頭8文字）。中身を変えたら変える＝スマホに残った古い計算ファイルを読まない（tests/staff_manual_booking.test.mjs が見張る） -->
+<script src="staff.logic.js?v=69cce6ce"></script>
 <script>
 "use strict";
 var L = window.StaffLogic;
