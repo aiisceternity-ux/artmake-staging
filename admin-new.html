@@ -8719,7 +8719,7 @@ var EI_REASONS = {
   'not_found': '取り込みの記録が見つかりません。', 'still_running': '動いている取り込みは戻せません。先に「止める」を押してください。',
   'confirm_required': '戻す前の確認が済んでいません。', 'bad_origin': 'この画面からは操作できません。',
   'elme_auth': 'エルメの鍵が使えませんでした。読み取り専用の鍵が正しいか確かめてください。',
-  'elme_network': 'エルメにつながりませんでした。時間をおいて「続きを進める」を押してください。',
+  'elme_network': 'エルメにつながらず止まりました。「取り込みを始める」で始め直してください（入れた分はそのまま使われ、人やタグは増えません）。',
   'elme_bad_shape': 'エルメの返事の形が想定と違ったため止めました。開発担当に連絡してください。',
   'elme_bad_json': 'エルメの返事を読めなかったため止めました。開発担当に連絡してください。',
   'stopped_by_admin': '管理者が止めました。', 'run_not_running': 'この取り込みは動いていません。'
@@ -8861,7 +8861,11 @@ function eiStep(){
     if (r.state === 'done') { EI.auto = false; eiSetMsg('取り込みが終わりました。件数をエルメと突き合わせてください。'); }
     else if (r.state === 'failed') { EI.auto = false; eiSetMsg(eiReasonText(r.reason), false); }
     else if (r.state === 'conflict') { EI.auto = false; eiSetMsg('別の画面で同じ取り込みが進められています。画面を開き直してください。', false); }
-    else if (r.state === 'wait') { eiSetMsg('エルメの読み取りの上限に当たりました。' + Math.ceil((r.waitMs || 60000) / 1000) + '秒待ってから続けます。'); }
+    else if (r.state === 'wait') {
+      var sec = Math.ceil((r.waitMs || 60000) / 1000);
+      var why = r.network ? 'エルメとの通信が一時的に切れました。' : 'エルメの読み取りの上限に当たりました。';
+      eiSetMsg(why + (EI.auto ? sec + '秒待ってから続けます。' : sec + '秒ほど待ってから「続きを進める」を押してください。'));
+    }
     else { eiSetMsg('ここまで進みました。'); }
     eiRender();
     if (EI.auto && eiAlive() && (r.state === 'progress' || r.state === 'wait')) {
