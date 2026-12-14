@@ -9601,14 +9601,20 @@ function setLoadAiContext(){
         + '<button type="button" class="set-save" id="set-judge-save">検査役のモードを保存</button>'
         + '<div class="crm-emsg" id="set-judge-msg"></div></div>';
     }
-    // 店舗情報3フィールド＋リッチメニュー編集枠
+    // 店舗情報＋リッチメニュー編集枠
     var h = picker + judgeCard
       + '<div class="set-card set-aictx">'
       +   '<div class="set-name">📍 店舗情報（AIがお客様に伝える内容）</div>'
-      +   '<div class="set-hint" style="margin:2px 0 8px">お客様から「場所どこ？」「アクセスは？」と聞かれたときに AI が答える情報です。</div>'
+      +   '<div class="set-hint" style="margin:2px 0 8px">場所・支払い方法・駐車場などの質問に使う情報です。同じテナントの店舗で共有します。各欄240文字以内で入力してください。</div>'
       +   '<label>住所</label><input type="text" id="set-aictx-addr" placeholder="例）福岡県北九州市小倉北区京町1-2-24 201号">'
       +   '<label>アクセス（最寄駅・徒歩時間）</label><input type="text" id="set-aictx-access" placeholder="例）JR小倉駅から徒歩約8分">'
       +   '<label>施設の補足（間借り・別院名表示などの注意）</label><textarea id="set-aictx-facility" rows="2" placeholder="例）銀座美容クリニック小倉院に間借り。地図表示は別院名になります"></textarea>'
+      +   '<label for="set-aictx-payment">支払い方法</label><textarea id="set-aictx-payment" maxlength="240" rows="2"></textarea>'
+      +   '<label for="set-aictx-parking">駐車場</label><textarea id="set-aictx-parking" maxlength="240" rows="2"></textarea>'
+      +   (window.IS_PLATFORM_ADMIN === true
+            ? '<label for="set-aictx-addons">AI返信の追加機能（全店管理者用）</label><input type="text" id="set-aictx-addons" maxlength="240" placeholder="pay,hist,cancel,ack,nudge">'
+              + '<div class="set-hint">pay 料金・支払い・駐車場、hist 会話履歴、cancel キャンセル、ack お礼、nudge スタッフへの追加通知。使う機能を半角カンマで区切ります。空欄で全てオフ。1店舗のみのテナントで v4 の場合に有効です。</div>'
+            : '')
       +   '<div class="set-acts" style="margin-top:12px">'
       +     '<button type="button" class="set-btn set-primary" data-act="aictx_save_info">💾 店舗情報を保存</button>'
       +   '</div>'
@@ -9655,7 +9661,7 @@ function setLoadAiContext(){
         setLoadAiContext();
       });
     }
-    // 店舗情報3キーを読み込み
+    // 店舗情報を読み込み
     setLoadAiContextInfo(sid);
     // リッチメニュー行を読み込み
     setLoadAiContextRichMenu(sid);
@@ -9665,7 +9671,7 @@ function setLoadAiContext(){
   });
 }
 
-/* 店舗情報3キーを app_settings から読む（is_set 関係なく、value だけ拾う）。
+/* 店舗情報を app_settings から読む。追加欄は無効な値を再有効化しない。
    ★必ず開いている店(TENANT_ID)で絞る（2026-12-11 実画面：全店管理者が薬院を開くと久留米の住所が出た。
      絞らずに読むと RLS で全店分が返り、最後の行で上書きされる→そのまま保存すると別の店の内容で上書き）。
    ・念のため返ってきた行も tenant_id で選び直す。
@@ -9673,22 +9679,37 @@ function setLoadAiContext(){
      （読み込み失敗＝空欄のまま保存して消す／店の切替直後に前の店の値を書く、を防ぐ）。 */
 var SET_AICTX_INFO_TENANT = null; // 店舗情報を読み込めた店（保存してよい店）
 var SET_AICTX_INFO_SEQ = 0;       // 読み込みの回数（古い返事を捨てる）
+var SET_AICTX_INFO_EXTRA = {payment_method:'set-aictx-payment',parking_note:'set-aictx-parking',ai_v4_addons:'set-aictx-addons'};
+var SET_AICTX_INFO_LOADED = {}; // 追加欄は読み込み後に編集したものだけ保存
 function setLoadAiContextInfo(){
   var tid = TENANT_ID;
   var seq = ++SET_AICTX_INFO_SEQ;
   SET_AICTX_INFO_TENANT = null;
+  SET_AICTX_INFO_LOADED = {};
   if (!tid) return Promise.resolve();
-  return sbGet('app_settings?select=tenant_id,key,value&tenant_id=eq.'+encodeURIComponent(tid)+'&key=in.(store_address,store_access,store_facility_note)')
+  var extraKeys = Object.keys(SET_AICTX_INFO_EXTRA).filter(function(key){
+    return key !== 'ai_v4_addons' || (typeof window !== 'undefined' && window.IS_PLATFORM_ADMIN === true);
+  });
+  return sbGet('app_settings?select=tenant_id,key,value,is_set&tenant_id=eq.'+encodeURIComponent(tid)+'&key=in.(store_address,store_access,store_facility_note,'+extraKeys.join(',')+')')
     .then(function(rows){
       if (seq !== SET_AICTX_INFO_SEQ || tid !== TENANT_ID) return; // 返事を待つ間に店が変わった＝捨てる
       if (!Array.isArray(rows)) throw new Error('店舗情報の形が想定外です');
       var map = {};
       rows.forEach(function(r){
-        if (r && String(r.tenant_id||'').toLowerCase() === String(tid).toLowerCase()) map[r.key] = String(r.value||'');
+        if (!r || String(r.tenant_id||'').toLowerCase() !== String(tid).toLowerCase()) return;
+        if (extraKeys.indexOf(r.key) >= 0 && r.is_set === false) return;
+        map[r.key] = String(r.value||'');
       });
       var a = document.getElementById('set-aictx-addr');     if (a) a.value = map.store_address || '';
       var b = document.getElementById('set-aictx-access');   if (b) b.value = map.store_access || '';
       var c = document.getElementById('set-aictx-facility'); if (c) c.value = map.store_facility_note || '';
+      extraKeys.forEach(function(key){
+        var field = document.getElementById(SET_AICTX_INFO_EXTRA[key]);
+        if (!field) return;
+        // 値をHTMLに連結しない。& 等も入力値のまま往復させる。
+        field.value = map[key] || '';
+        SET_AICTX_INFO_LOADED[key] = field.value.trim();
+      });
       SET_AICTX_INFO_TENANT = tid;
     })
     .catch(function(err){
@@ -9699,7 +9720,7 @@ function setLoadAiContextInfo(){
     });
 }
 
-/* 店舗情報3キーを app_settings に upsert（tenant_id,key で衝突マージ） */
+/* 店舗情報を app_settings に upsert（tenant_id,key で衝突マージ） */
 function setSaveAiContextInfo(){
   if (!TENANT_ID){ setMsg('set-aictxInfoMsg','テナントが選ばれていません。', false); return; }
   if (SET_AICTX_INFO_TENANT !== TENANT_ID){
@@ -9717,6 +9738,16 @@ function setSaveAiContextInfo(){
     { tenant_id: TENANT_ID, key:'store_access',        value:b, is_set: !!b },
     { tenant_id: TENANT_ID, key:'store_facility_note', value:c, is_set: !!c },
   ];
+  var loaded = SET_AICTX_INFO_LOADED;
+  for (var key of Object.keys(loaded)){
+    if (key === 'ai_v4_addons' && window.IS_PLATFORM_ADMIN !== true) continue;
+    var field = document.getElementById(SET_AICTX_INFO_EXTRA[key]);
+    if (!field) continue;
+    var value = field.value.trim();
+    if (value === loaded[key]) continue;
+    if (value.length > 240){ setMsg('set-aictxInfoMsg','各欄は240文字以内にしてください。', false); return; }
+    rows.push({tenant_id:TENANT_ID, key:key, value:value, is_set:!!value});
+  }
   // app_settings は主キー (tenant_id, key) → on_conflict 指定で merge upsert
   fetch(SB_URL+"/rest/v1/app_settings?on_conflict=tenant_id,key", {
     method:"POST",
@@ -9724,7 +9755,11 @@ function setSaveAiContextInfo(){
     body: JSON.stringify(rows)
   })
     .then(function(res){ if(!res.ok) return res.text().then(function(t){ throw new Error(t||("HTTP "+res.status)); }); })
-    .then(function(){ setMsg('set-aictxInfoMsg','✅ 店舗情報を保存しました。AIの返答に反映されます。', true); })
+    .then(function(){
+      if (loaded !== SET_AICTX_INFO_LOADED || rows[0].tenant_id !== TENANT_ID) return;
+      rows.forEach(function(row){ if (row.key in loaded) loaded[row.key] = row.value; });
+      setMsg('set-aictxInfoMsg','✅ 店舗情報を保存しました。', true);
+    })
     .catch(function(err){ if (setHandleAuth(err)) return; setMsg('set-aictxInfoMsg', setReason(err), false); });
 }
 
