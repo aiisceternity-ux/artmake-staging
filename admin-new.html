@@ -9814,12 +9814,14 @@ function rmPushHistory(){
   rmUpdateHistoryButtons();
 }
 function rmUndo(){
+  if (!setAiContextRichMenuLoadedHere()) return; // 読み込み中・失敗中は触らせない
   if (SET_AICTX_RM_HISTORY_PTR <= 0) return;
   SET_AICTX_RM_HISTORY_PTR--;
   rmRestoreRows(SET_AICTX_RM_HISTORY[SET_AICTX_RM_HISTORY_PTR]);
   setRenderAiContextRichMenu();
 }
 function rmRedo(){
+  if (!setAiContextRichMenuLoadedHere()) return;
   if (SET_AICTX_RM_HISTORY_PTR >= SET_AICTX_RM_HISTORY.length - 1) return;
   SET_AICTX_RM_HISTORY_PTR++;
   rmRestoreRows(SET_AICTX_RM_HISTORY[SET_AICTX_RM_HISTORY_PTR]);
@@ -9897,6 +9899,9 @@ function setLoadAiContextRichMenu(storeId){
   var seq = ++SET_AICTX_RM_SEQ;
   SET_AICTX_RM_LOADED = null;
   SET_AICTX_RM_ROWS = [];
+  SET_AICTX_RM_SELECTED = -1;
+  SET_AICTX_RM_HISTORY = [];      // 前の店の編集履歴を「戻す」で出さない
+  SET_AICTX_RM_HISTORY_PTR = -1;
   if (!tid || !storeId) return Promise.resolve();
   return sbGet('rich_menu_buttons?select=id,tenant_id,store_id,position,label,action_type,action_value,description,area_x,area_y,area_width,area_height&tenant_id=eq.'+encodeURIComponent(tid)+'&store_id=eq.'+encodeURIComponent(storeId)+'&order=position.asc')
     .then(function(rows){
@@ -10267,6 +10272,7 @@ function setCollectAiContextRichMenu(){
 }
 
 function setAddAiContextRichMenu(){
+  if (!setAiContextRichMenuLoadedHere()){ setMsg('set-aictxRmMsg','読み込みが終わってから追加してください。', false); return; }
   setCollectAiContextRichMenu();
   var maxPos = 0;
   SET_AICTX_RM_ROWS.forEach(function(r){ if(!r._deleted && r.position>maxPos) maxPos = r.position; });
@@ -10282,6 +10288,7 @@ function setAddAiContextRichMenu(){
 }
 
 function setDeleteAiContextRichMenu(idx){
+  if (!setAiContextRichMenuLoadedHere()) return;
   if (!SET_AICTX_RM_ROWS[idx]) return;
   // id 無し（新規行）はその場で消す。id 有りは _deleted フラグだけ立て、保存時に DELETE。
   if (SET_AICTX_RM_ROWS[idx].id) SET_AICTX_RM_ROWS[idx]._deleted = true;
@@ -10300,13 +10307,15 @@ function setUploadRichMenuImage(file){
     setMsg('set-aictxRmMsg','画像は1MB以内にしてください。', false); return;
   }
   var upStore = SET_AI_CTX_STORE;
+  var upSize = SET_AICTX_RM_IMAGE_SIZE; // 選んだ時の店のサイズ（切替後の店のサイズを使わない）
   var reader = new FileReader();
   reader.onload = function(){
+    if (upStore !== SET_AI_CTX_STORE) return; // 読み終わる前に店が変わった＝上げない
     setMsg('set-aictxRmMsg','画像をアップロード中です…', true);
     fetch(SB_URL + '/functions/v1/manage-rich-menu-image', {
       method:'POST',
       headers:Object.assign({ 'Content-Type':'application/json' }, hdr()),
-      body: JSON.stringify({ action:'upload_image', store_id: upStore, image_size: SET_AICTX_RM_IMAGE_SIZE, data_url: reader.result })
+      body: JSON.stringify({ action:'upload_image', store_id: upStore, image_size: upSize, data_url: reader.result })
     }).then(function(res){ return res.json().then(function(j){ if(!res.ok || !j.ok) throw new Error(rmApiError(j, 'HTTP '+res.status)); return j; }); })
       .then(function(j){
         if (upStore !== SET_AI_CTX_STORE) return;
@@ -10314,9 +10323,9 @@ function setUploadRichMenuImage(file){
         setMsg('set-aictxRmMsg','画像を保存しました。続けてボタン範囲を配置してください。', true);
         setRenderAiContextRichMenu();
       })
-      .catch(function(err){ if (setHandleAuth(err)) return; setMsg('set-aictxRmMsg', setReason(err), false); });
+      .catch(function(err){ if (setHandleAuth(err)) return; if (upStore !== SET_AI_CTX_STORE) return; setMsg('set-aictxRmMsg', setReason(err), false); });
   };
-  reader.onerror = function(){ setMsg('set-aictxRmMsg','画像の読み込みに失敗しました。', false); };
+  reader.onerror = function(){ if (upStore !== SET_AI_CTX_STORE) return; setMsg('set-aictxRmMsg','画像の読み込みに失敗しました。', false); };
   reader.readAsDataURL(file);
 }
 
