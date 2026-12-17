@@ -10217,7 +10217,13 @@ function rmKeydown(e){
 }
 
 function rmPasteImage(e){
-  if (!document.getElementById('set-rm-canvas')) return;
+  // ★2026-12-18 画面に見えている編集枠の店だけに貼る（Astra 指摘：A店の編集枠を開いたままB店のチャットに
+  //   画像を貼ると、隠れたA店の編集枠が受け取ってA店の画像を上書きしていた）。
+  var cv = document.getElementById('set-rm-canvas');
+  if (!cv || !cv.getClientRects().length) return;          // 隠れている（別の画面にいる）
+  var t = e.target;
+  if (t && t !== cv && t.closest && t.closest('input,textarea,[contenteditable="true"]')) return; // 文字欄への貼り付けは邪魔しない
+  if (!setAiContextRichMenuLoadedHere()) return;           // 今の店の編集枠ではない・読み込み中
   var items = (e.clipboardData && e.clipboardData.items) || [];
   for (var i=0;i<items.length;i++){
     if (items[i].kind === 'file' && /^image\//.test(items[i].type || '')){
@@ -10300,6 +10306,7 @@ function setDeleteAiContextRichMenu(idx){
 
 function setUploadRichMenuImage(file){
   if (!file || !SET_AI_CTX_STORE){ setMsg('set-aictxRmMsg','店舗が選ばれていません。', false); return; }
+  if (!setAiContextRichMenuLoadedHere()){ setMsg('set-aictxRmMsg','この店のリッチメニューを読み込めてから画像を選んでください。', false); return; }
   if (!/^image\/(png|jpeg)$/.test(file.type || '')){
     setMsg('set-aictxRmMsg','画像は PNG または JPEG を選んでください。', false); return;
   }
@@ -10345,7 +10352,7 @@ async function setDeleteRichMenuImage(){
       setMsg('set-aictxRmMsg','画像を外しました。', true);
       setRenderAiContextRichMenu();
     })
-    .catch(function(err){ if (setHandleAuth(err)) return; setMsg('set-aictxRmMsg', setReason(err), false); });
+    .catch(function(err){ if (setHandleAuth(err)) return; if (delStore !== SET_AI_CTX_STORE) return; setMsg('set-aictxRmMsg', setReason(err), false); });
 }
 
 function setAiContextRichMenuLoadedHere(){
@@ -10415,7 +10422,7 @@ async function setSaveAiContextRichMenu(){
       setMsg('set-aictxRmMsg','✅ リッチメニューを保存しました。AIの返答に反映されます。', true);
       setLoadAiContextRichMenu(sid);
     })
-    .catch(function(err){ if (setHandleAuth(err)) return; setMsg('set-aictxRmMsg', setReason(err), false); });
+    .catch(function(err){ if (setHandleAuth(err)) return; if (tid !== TENANT_ID || sid !== SET_AI_CTX_STORE) return; setMsg('set-aictxRmMsg', setReason(err), false); });
 }
 
 /* ============================================================================
