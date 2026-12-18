@@ -1292,6 +1292,35 @@ body.chat-conversation .chat-compose-msg{font-size:11px;max-height:44px;overflow
   <div id="reviewList"><div class="placeholder">読み込み中…</div></div>
 </div>
 
+<style>
+#igTrial{width:min(600px,94vw);max-height:88dvh;box-sizing:border-box;border:1px solid #dde3ec;border-radius:16px;padding:22px;color:#21324a;font-size:14px;line-height:1.6}
+#igTrial::backdrop{background:rgba(22,36,56,.42)}
+#igTrial button,#igFile::file-selector-button{border-radius:8px;border:1px solid #c5d1db;padding:8px 12px;background:white;color:#193955;font:inherit;font-weight:600;cursor:pointer}
+#igFile::file-selector-button{margin:6px 8px 0 0}
+#igTrial textarea{border:1px solid #bdcad5;border-radius:8px}
+#igTrial button:disabled{opacity:.5;cursor:default}
+#igTrial #igCheck{background:#173f64;color:white;width:100%;padding:11px}
+#igTrial #igClose{font-size:13px;padding:4px 9px;float:right}
+#igTrial #igStatus:empty{display:none}
+#igTrial #igSummary{padding:12px;border-radius:8px;background:#f1f5f8;font-size:13px}
+</style>
+<dialog id="igTrial" aria-labelledby="igTrialHeading">
+  <button type="button" id="igClose">閉じる</button>
+  <h2 id="igTrialHeading" style="font-size:18px;margin:0 0 8px">まほのトライアル投稿</h2>
+  <strong>Instagram　@m.66_art</strong> <span style="display:inline-block;color:#196553;background:#e5f5ef;border-radius:6px;padding:2px 7px;font-size:12px">自動シェアなし</span>
+  <p>フォロワー以外にも表示されます。動画は最後の投稿ボタンを押すまで送信されません。</p>
+  <label>動画を1本選択（MP4・MOV）<br><input type="file" id="igFile" accept=".mp4,.mov" style="max-width:100%"></label>
+  <p style="font-size:13px">動画は手元で再生し、下の確認結果でファイル名と照合番号を確認してください。</p>
+  <label style="display:block;margin:12px 0">投稿文<textarea id="igCaption" rows="6" style="display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:10px;font:inherit"></textarea></label>
+  <button type="button" id="igCheck">投稿先・予約・直近の投稿を確認</button>
+  <p id="igStatus" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+  <section id="igReview" hidden>
+    <p id="igSummary" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+    <label><input type="checkbox" id="igConfirm"> 投稿先・動画・本文を確認し、今回の1本の投稿承認を得ています</label>
+    <button type="button" id="igSend" disabled style="display:block;margin:14px 0;padding:12px 16px;border:0;border-radius:9px;background:#173f64;color:white">まほのトライアルに1本投稿</button>
+  </section>
+  <button type="button" id="igRefresh" hidden>公開結果だけを再確認</button>
+</dialog>
   <!-- ===== settings ===== -->
 <div id="setView" style="display:none">
   <div class="help-bar">
@@ -1633,6 +1662,7 @@ var NAV_GROUPS = [
       { label:'🧾 月末確定', fn:'showSettlement' } ] },
   { key:'acq', label:'📣 集客', mgr:true, tabs:[
       { label:'📣 流入経路',    fn:'showAcq' },
+      { label:'まほのトライアル', fn:'showIgTrial', platformAdmin:true },
       { label:'📨 ステップ配信', fn:'showSteps' } ] },
   { key:'settings', label:'⚙️ お店の設定', mgr:false, tabs:[
       { label:'🏪 お店の基本',           fn:'showStoreBasic' },
@@ -1662,6 +1692,145 @@ function renderGroupNav(){
     nav.appendChild(b);
   });
 }
+
+// IG_TRIAL_START — 既存の管理者セッションを使用。投稿要求は自動再送しない。
+function igTrialClient(base, headers, allowed, request){
+  const slug='maho', username='m.66_art';
+  const stop=message=>{ throw new Error(message); };
+  function requireAdmin(){
+    if(!allowed()) stop('全体管理者でログインし直してください。');
+  }
+  async function api(action, args={}){
+    requireAdmin();
+    const r=await request(base+'/functions/v1/instagram-api',{
+      method:'POST',headers:{...headers(),'Content-Type':'application/json'},
+      body:JSON.stringify({...args,slug,action}),redirect:'error',signal:AbortSignal.timeout(115000)
+    });
+    const j=await r.json();
+    if(!r.ok || j.ok!==true){
+      if(j.reason==='duplicate') stop('同じ動画の予約または投稿記録があります。');
+      if(r.status===401 || r.status===403) stop('全体管理者のログインを確認してください。');
+      stop('社内の投稿機能で確認できませんでした。');
+    }
+    return j.data;
+  }
+  async function latest(){
+    const account=await api('me');
+    if(account?.username!==username) stop('まほのアカウントと一致しません。');
+    const rows=await api('media_insights',{limit:10});
+    if(!Array.isArray(rows) || rows.some(r=>!r.id || typeof r.caption!=='string')) stop('直近の投稿を確認できません。');
+    return rows;
+  }
+  async function check(file, body){
+    requireAdmin();
+    if(!file || !/\.(mp4|mov)$/i.test(file.name) || !file.size || file.size>300*1024*1024)
+      stop('300MB以内のMP4またはMOVを1本選んでください。');
+    const caption=body.trim();
+    if(!caption || Array.from(caption).length>2200 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(caption) ||
+      (caption.match(/(^|\s)#[^\s#]+/g)||[]).length>30 || (caption.match(/(^|\s)@[A-Za-z0-9_.]+/g)||[]).length>20)
+      stop('投稿文を確認してください。本文は2,200字、ハッシュタグは30個、メンションは20個までです。');
+    const bytes=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+    const hash=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+    const recent=await latest(), queue=await api('queue_list',{days:7});
+    if(!Array.isArray(queue) || queue.some(q=>!q?.video_sha256 || !q.slug)) stop('予約一覧を確認できません。');
+    if(queue.some(q=>q.video_sha256===hash)) stop('同じ動画が予約一覧にあります。');
+    const pending=queue.filter(q=>q.slug===slug && !['published','expired','cancelled','failed'].includes(q.state));
+    const summary=[file.name+'　'+(file.size/1048576).toFixed(2)+' MB\nSHA-256 '+hash,'まほの未完了の予約　'+pending.length+'件',
+      ...pending.map(q=>new Date(q.post_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+'　'+q.state),
+      '直近の投稿（日本時間）',...recent.map(r=>new Date(r.timestamp).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+
+        '　'+(r.caption===caption.slice(0,300)?'【同じ書き出し】':'')+r.caption.slice(0,72))].join('\n');
+    const plan=Object.freeze({file,caption,hash,summary,checked:Date.now()});
+    verified.add(plan);
+    return plan;
+  }
+  const verified=new WeakSet();
+  async function publish(plan, approved){
+    requireAdmin();
+    if(approved!==true || !verified.delete(plan) || Date.now()-plan.checked>300000)
+      stop('もう一度、動画と承認内容を確認してください。');
+    const {file,caption}=plan;
+    const slot=await api('reel_upload_url',{filename:file.name});
+    const url=new URL(slot.upload_url);
+    if(!/^maho\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.(mp4|mov)$/.test(slot.path) ||
+       !slot.path.endsWith(file.name.toLowerCase().slice(-4)) || url.protocol!=='https:' ||
+       url.origin!==base || url.username || url.password || url.hash || !url.searchParams.get('token') ||
+       url.pathname!=='/storage/v1/object/upload/sign/ig-reel-uploads/'+slot.path)
+      stop('動画の送信先を確認できません。');
+    requireAdmin();
+    const up=await request(url.href,{method:'PUT',body:file,redirect:'error',credentials:'omit',
+      headers:{'Content-Type':slot.path.endsWith('.mp4')?'video/mp4':'video/quicktime'},signal:AbortSignal.timeout(180000)});
+    if(!up.ok) stop('アップロードが完了しませんでした。');
+    const result=await api('publish_reel',{path:slot.path,caption,trial:true,confirm:true});
+    if(result?.status==='processing') return {pending:true};
+    if(result?.status!=='published' || !/^\d{5,}$/.test(result.media_id)) stop('投稿結果が不明です。');
+    return {id:result.media_id};
+  }
+  return {check,publish,latest};
+}
+function showIgTrial(){
+  if(window.IS_PLATFORM_ADMIN!==true) return;
+  const byId=id=>document.getElementById('ig'+id);
+  const dlg=byId('Trial'),file=byId('File'),caption=byId('Caption');
+  const check=byId('Check'),status=byId('Status'),review=byId('Review'),confirm=byId('Confirm'),send=byId('Send');
+  const close=byId('Close'),refresh=byId('Refresh');
+  if(dlg.open) return;
+  const client=igTrialClient(SB_URL,hdr,()=>window.IS_PLATFORM_ADMIN===true && !!TOKEN,fetch);
+  let plan=null, id='', busy=false;
+  function invalidate(){
+    plan=null; review.hidden=true; confirm.checked=false; send.disabled=true;
+    status.textContent=''; byId('Summary').textContent='';
+  }
+  function lock(value){
+    busy=value; file.disabled=caption.disabled=check.disabled=close.disabled=refresh.disabled=value;
+  }
+  function reset(){
+    invalidate(); file.value=caption.value=''; lock(false); refresh.hidden=true; id='';
+  }
+  reset();
+  dlg.oncancel=e=>{if(busy)e.preventDefault();};
+  close.onclick=()=>{if(!busy){reset();dlg.close();}};
+  file.onchange=invalidate;
+  caption.oninput=invalidate;
+  confirm.onchange=()=>{send.disabled=!confirm.checked || !plan;};
+  check.onclick=async()=>{
+    if(busy) return;
+    invalidate(); lock(true); status.textContent='動画と投稿先を照合中…';
+    try{
+      plan=await client.check(file.files[0],caption.value);
+      byId('Summary').textContent=plan.summary;
+      status.textContent='@m.66_art と予約一覧を確認しました。同じ動画が直近の投稿にないか確認してください。';
+      review.hidden=false;
+    }catch(e){status.textContent=e.constructor===Error?e.message:'照合に失敗しました。投稿していません。';}
+    finally{lock(false);}
+  };
+  async function verify(){
+    refresh.disabled=true; busy=true; close.disabled=true;
+    const prefix=id?'投稿済み　ID '+id+'\n':'投稿の成否は未確認。再送しないでください。\n';
+    try{
+      const rows=await client.latest();
+      const row=rows.find(r=>r.id===id);
+      if(!row) status.textContent=prefix+'直近の投稿\n'+rows.slice(0,4).map(r=>r.timestamp+'　'+r.id+'　'+r.caption.slice(0,90)).join('\n');
+      else status.textContent=prefix+(row.shared_to_feed===false?'フィード共有なし':row.shared_to_feed===true?'要確認　フィードに共有されています':'フィード共有は未確認')+
+        '\n'+(/^https:\/\/(www\.)?instagram\.com\/(reel|p)\/[\w-]+\/?$/.test(row.permalink)?row.permalink:'リンク未取得');
+    }catch{status.textContent=prefix+'一覧を取得できません。時間を置いて結果だけ再確認してください。';}
+    finally{busy=false;close.disabled=refresh.disabled=false;}
+  }
+  refresh.onclick=verify;
+  send.onclick=async()=>{
+    if(busy || !confirm.checked || !plan) return;
+    if(file.files[0]!==plan.file || caption.value.trim()!==plan.caption){invalidate();return;}
+    lock(true);send.disabled=true;review.hidden=true;status.textContent='投稿処理中です。この画面を閉じないでください。';
+    try{
+      const result=await client.publish(plan,confirm.checked);
+      if(result.pending) status.textContent='Instagramで動画を処理中です。再送せず、投稿状況を確認してください。';
+      else {id=result.id;await verify();}
+    }catch{status.textContent='公開を確認できません。再送せず、直近の投稿と予約を確認してください。';}
+    finally{plan=null;busy=false;close.disabled=false;refresh.hidden=false;}
+  };
+  dlg.onclose=reset;
+  dlg.showModal();
+}
+// IG_TRIAL_END
 
 // グループを開く＝第1段をハイライト→第2段(小タブ)を役割で描画→先頭の小タブを表示。
 function showGroup(key, el){
