@@ -1710,6 +1710,8 @@ function igTrialClient(base, headers, allowed, request){
     if(!r.ok || j.ok!==true){
       if(j.reason==='duplicate') stop('同じ動画の予約または投稿記録があります。');
       if(r.status===401 || r.status===403) stop('全体管理者のログインを確認してください。');
+      if(action==='me' && j.reason==='token_not_configured')
+        stop('この環境では、まほのInstagramが未接続です。投稿先を確認できません。');
       stop('社内の投稿機能で確認できませんでした。');
     }
     return j.data;
@@ -1825,7 +1827,8 @@ function showIgTrial(){
       if(result.pending) status.textContent='Instagramで動画を処理中です。再送せず、投稿状況を確認してください。';
       else {id=result.id;await verify();}
     }catch{status.textContent='公開を確認できません。再送せず、直近の投稿と予約を確認してください。';}
-    finally{plan=null;busy=false;close.disabled=false;refresh.hidden=false;}
+    // 通信断や処理中でも結果だけ再確認できるようにする。再送につながる入力はロックしたまま。
+    finally{plan=null;busy=false;close.disabled=refresh.disabled=false;refresh.hidden=false;}
   };
   dlg.onclose=reset;
   dlg.showModal();
