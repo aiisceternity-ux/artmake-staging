@@ -1,0 +1,167 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src wss://konumvlxcpkinsmgpdzu.supabase.co; script-src 'sha256-a0dwI+8Q9IsjLhc1EGNCVvzIM+lYnx5Feo5/MPL5WtU='; style-src 'sha256-E0K1SrBYMJIdOxJI40duJO/9DiUjktoiU7nhpLPCrQU='">
+<title>YouTube 閲覧連携 | ISC Eternity</title><style>
+    *{box-sizing:border-box}body{background:#f7f5f0;color:#283639;font:16px/1.75 system-ui,sans-serif;margin:0}
+    main{width:min(100%,460px);margin:0 auto;padding:36px 23px}header{font-size:13px;letter-spacing:.14em;color:#36665d}
+    h1{font-size:25px;line-height:1.5;margin:28px 0 16px}section{border-left:3px solid #39705e;padding:14px 16px;background:white}
+    button{border:0;border-radius:12px;padding:16px 6px;width:100%;font:inherit;font-weight:650;color:white;background:#185448}
+    button:disabled{background:#697776}small,#notice{color:#4b5a59;font-size:14px}small{display:block;margin-top:20px}
+    
+[hidden]{display:none!important}p{overflow-wrap:anywhere}small{line-height:1.65}</style></head>
+<body><main><header>ISC ETERNITY　/　YouTube</header><h1>YouTube の閲覧連携</h1>
+<p>動画の再生数や視聴時間を社内で比較し、次の動画づくりに役立てます。</p>
+<section><strong>許可する内容</strong><br>チャンネル情報と YouTube アナリティクスの閲覧</section>
+<p>投稿、編集、削除、収益の閲覧はできません。パスワードは Google の画面でのみ入力してください。</p>
+<button id="go" hidden>Google でチャンネルを選ぶ</button>
+<p role="status" id="notice">担当者から届いた本人専用のリンクを Safari または Chrome で開いてください。</p>
+<small>連携情報は会社管理の Mac に保存し、動画別の分析に使用します。許可は Google アカウントの「サードパーティとの接続」から取り消せます。データの削除やお問い合わせは、連携を案内した担当者までご連絡ください。</small>
+</main><script>// Browser and local receiver. The invitation secret never becomes part of the topic.
+const utf8 = new TextEncoder()
+const encode = x => btoa(String.fromCharCode(...new Uint8Array(x))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
+function decode(s) {
+  if (typeof s !== 'string' || s.length>24000 || !/^[a-zA-Z0-9_-]+$/.test(s)) throw Error()
+  return Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')), c=>c.charCodeAt(0))
+}
+async function channelKeys(secret) {
+  const bytes=decode(secret)
+  if(bytes.length!==32)throw Error()
+  const id=encode(await crypto.subtle.digest('SHA-256',bytes))
+  const key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['encrypt','decrypt'])
+  return {key,topic:'realtime:isc-yt-'+id}
+}
+async function seal(key, message, role) {
+  const iv=crypto.getRandomValues(new Uint8Array(12))
+  const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:utf8.encode(role)},key,utf8.encode(JSON.stringify(message)))
+  return {iv:encode(iv),box:encode(ciphertext)}
+}
+async function unseal(key, encrypted, role) {
+  const iv=decode(encrypted.iv)
+  if(iv.length!==12)throw Error()
+  const value=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:utf8.encode(role)},key,decode(encrypted.box))
+  return JSON.parse(new TextDecoder().decode(value))
+}
+async function openLine(secret, publishable, role, receive, stopped) {
+  if(!/^sb_publishable_[a-zA-Z0-9_-]{12,120}$/.test(publishable))throw Error()
+  const {key,topic}=await channelKeys(secret)
+  const socket=new WebSocket('wss://konumvlxcpkinsmgpdzu.supabase.co/realtime/v1/websocket?vsn=1.0.0&apikey='+encodeURIComponent(publishable))
+  let seq=0, beat, ready=false, final=false
+  function close(){final=true;clearInterval(beat);socket.close()}
+  function push(event,payload,destination=topic) {
+    socket.send(JSON.stringify({topic:destination,event,payload,ref:String(++seq),join_ref:destination===topic?'1':null}))
+  }
+  async function send(message){
+    if(!ready||final)throw Error()
+    const payload=await seal(key,message,role)
+    push('broadcast',{type:'broadcast',event:'packet',payload})
+  }
+  return await new Promise((resolve,reject)=>{
+    const timer=setTimeout(fail,13000)
+    function fail(){
+      if(final)return
+      clearTimeout(timer);close()
+      if(ready)stopped();else reject(Error('connection'))
+    }
+    socket.onerror=socket.onclose=fail
+    socket.onopen=()=>push('phx_join',{config:{broadcast:{ack:false,self:false},presence:{enabled:false},postgres_changes:[],private:false}})
+    socket.onmessage=async event=>{
+      if(typeof event.data!=='string'||event.data.length>30000)return
+      let x
+      try{x=JSON.parse(event.data)}catch{return}
+      if(x.topic!==topic)return
+      if(['phx_close','phx_error'].includes(x.event))return fail()
+      if(!ready&&x.event==='phx_reply'&&String(x.ref)==='1'){
+        if(x.payload.status!=='ok')return fail()
+        clearTimeout(timer);ready=true
+        beat=setInterval(()=>push('heartbeat',{},'phoenix'),20000)
+        return resolve({send,close})
+      }
+      if(!ready||x.event!=='broadcast'||x.payload?.event!=='packet')return
+      let message
+      try{message=await unseal(key,x.payload.payload,role==='mac'?'phone':'mac')}catch{return}
+      if(!final)receive(message)
+    }
+  })
+}
+const base='https://aiisceternity-ux.github.io/artmake-staging/youtube/'
+const expected='NtDWKq4b31m3oLY6QYO3m1LVdM7tRLkAJpYmtaxK9y4'
+const storageName='isc-youtube-v1'
+function parseTicket(raw) {
+  const [artist,label,secret,anon,...extra]=raw.split('.')
+  if(!/^[a-z]{3,12}$/.test(artist)||!label||label.length>50||!/^[a-zA-Z0-9_-]{43}$/.test(secret)||!/^sb_publishable_[a-zA-Z0-9_-]{12,120}$/.test(anon)||extra.length)throw Error()
+  const name=new TextDecoder('utf-8',{fatal:true}).decode(decode(label))
+  if(!/^[ぁ-んァ-ン一-龯ー]{1,10}$/.test(name))throw Error()
+  return {artist,name,secret,anon}
+}
+async function loginTarget(msg,hash) {
+  const url=new URL(msg.url)
+  const p=url.searchParams
+  const id=p.get('client_id')||''
+  const digest=encode(await crypto.subtle.digest('SHA-256',utf8.encode(id)))
+  const scopes=p.get('scope')?.split(' ').sort().join(' ')
+  if(url.origin!=='https://accounts.google.com'||url.pathname!=='/o/oauth2/auth'||url.username||url.password||url.hash||
+     new Set(p.keys()).size!==p.size||digest!==hash||p.get('redirect_uri')!==base||p.get('response_type')!=='code'||
+     !p.get('state')||p.get('code_challenge_method')!=='S256'||!p.get('code_challenge')||
+     p.get('include_granted_scopes')!=='false'||scopes!=='https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly')throw Error()
+  return url
+}
+async function device() {
+  const current=new URL(location.href)
+  history.replaceState(null,'',current.pathname)
+  const button=document.getElementById('go'), note=document.getElementById('notice')
+  const query=current.searchParams
+  let wire,timer,req,complete=false
+  function stop(text){
+    if(complete)return
+    complete=true;clearTimeout(timer);wire?.close()
+    sessionStorage.removeItem(storageName);button.hidden=true;note.textContent=text
+  }
+  function problem(){stop('受付を確認できませんでした。担当者に連絡し、新しいリンクでお試しください。')}
+  try{
+    if(self!==top||current.origin+current.pathname!==base)throw Error()
+    if(!current.search&&!current.hash)return
+    const back=!!current.search
+    const saved=back?JSON.parse(sessionStorage.getItem(storageName)):null
+    const ticket=back?saved.ticket:current.hash.slice(1)
+    const {artist,name,secret,anon}=parseTicket(ticket)
+    document.querySelector('h1').textContent=name+'さんの YouTube 閲覧連携'
+    const nonce=encode(crypto.getRandomValues(new Uint8Array(24)))
+    async function receive(m){
+      if(!m||m.nonce!==nonce||complete||m.artist!==artist)return
+      try{
+        if(!back&&m.type==='login'){
+          const url=await loginTarget(m,expected)
+          if(!/^[a-zA-Z0-9_-]{43}$/.test(m.binding))throw Error()
+          sessionStorage.setItem(storageName,JSON.stringify({ticket,state:url.searchParams.get('state'),binding:m.binding,until:Date.now()+600000}))
+          complete=true;clearTimeout(timer);wire.close()
+          location.replace(url.href)
+        }else if(back&&m.type==='result'){
+          stop(m.ok===true?'チャンネルを確認し、閲覧連携が完了しました。画面を閉じてください。':'連携を確認できませんでした。担当者にご連絡ください。')
+        }
+      }catch{problem()}
+    }
+    async function start(){
+      button.disabled=true
+      note.textContent=back?'チャンネルを照合しています。画面を閉じずにお待ちください。':'受付を確認しています。'
+      timer=setTimeout(problem,back?100000:25000)
+      wire=await openLine(secret,anon,'phone',receive,problem)
+      await wire.send({...req,nonce,artist,name})
+    }
+    if(back){
+      if(current.hash||saved.until<Date.now()||query.getAll('state').length!==1||query.get('state')!==saved.state)throw Error()
+      sessionStorage.removeItem(storageName)
+      if(query.has('error'))return stop('許可を中止しました。新しい連携は保存していません。')
+      if(query.getAll('code').length!==1||!query.get('code')||query.get('code').length>4096)throw Error()
+      req={type:'finish',binding:saved.binding,state:saved.state,code:query.get('code')}
+      await start()
+    }else{
+      sessionStorage.removeItem(storageName)
+      req={type:'begin'}
+      note.textContent='お名前を確かめて、同じブラウザで10分以内に許可してください。'
+      button.hidden=false;button.onclick=()=>start().catch(problem)
+    }
+  }catch{problem()}
+}
+device().catch(()=>{})
+</script></body></html>
