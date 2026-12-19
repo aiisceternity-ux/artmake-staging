@@ -1,22 +1,56 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src wss://konumvlxcpkinsmgpdzu.supabase.co; script-src 'sha256-a0dwI+8Q9IsjLhc1EGNCVvzIM+lYnx5Feo5/MPL5WtU='; style-src 'sha256-E0K1SrBYMJIdOxJI40duJO/9DiUjktoiU7nhpLPCrQU='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src wss://konumvlxcpkinsmgpdzu.supabase.co; script-src 'sha256-MUnongmAKLNlt/x6oYKVXi47RuSicaWiUFKsee3W5kY='; style-src 'sha256-9PjXNUoECh9k/nld6oDI0I63pUdoqFlR10TlOYZd3qQ='">
 <title>YouTube 閲覧連携 | ISC Eternity</title><style>
     *{box-sizing:border-box}body{background:#f7f5f0;color:#283639;font:16px/1.75 system-ui,sans-serif;margin:0}
     main{width:min(100%,460px);margin:0 auto;padding:36px 23px}header{font-size:13px;letter-spacing:.14em;color:#36665d}
     h1{font-size:25px;line-height:1.5;margin:28px 0 16px}section{border-left:3px solid #39705e;padding:14px 16px;background:white}
     button{border:0;border-radius:12px;padding:16px 6px;width:100%;font:inherit;font-weight:650;color:white;background:#185448}
     button:disabled{background:#697776}small,#notice{color:#4b5a59;font-size:14px}small{display:block;margin-top:20px}
-    
-[hidden]{display:none!important}p{overflow-wrap:anywhere}small{line-height:1.65}</style></head>
-<body><main><header>ISC ETERNITY　/　YouTube</header><h1>YouTube の閲覧連携</h1>
-<p>動画の再生数や視聴時間を社内で比較し、次の動画づくりに役立てます。</p>
-<section><strong>許可する内容</strong><br>チャンネル情報と YouTube アナリティクスの閲覧</section>
-<p>投稿、編集、削除、収益の閲覧はできません。パスワードは Google の画面でのみ入力してください。</p>
+    [hidden]{display:none!important}
+body{background:#faf9f6;line-height:1.62;overflow-wrap:anywhere}
+main{padding:24px 20px 36px}header{font-size:12px;font-weight:680}
+h1{font-size:22px;line-height:1.4;margin:14px 0}
+#notice:not(:empty),.hint{padding:12px 14px;border-radius:10px;background:#e7f2ed;color:#174e45;font-size:15px}
+#notice[data-kind="error"]{background:#fff0d9;color:#763c0b}
+#notice:empty{display:none}ol{padding:0;list-style:none;counter-reset:step}
+li{padding-left:33px;position:relative;margin:18px 0;font-size:15px}
+li>b:first-child{font-size:16px;line-height:1.8}
+li:before{counter-increment:step;content:counter(step);position:absolute;left:0;top:2px;background:#195348;color:white;border-radius:50%;width:24px;height:24px;text-align:center;font-weight:650}
+figure{margin:9px 0 12px;padding:12px 16px 16px;border:1px solid #d6dad7;background:white;border-radius:14px;color:#202124}
+figcaption{color:#5d6765;font-size:12px;margin-bottom:10px}
+figure strong{font-size:18px;font-weight:500;line-height:1.32}
+figure div{display:flex;align-items:center;justify-content:space-between;color:#1556b5;margin-top:18px;font-size:13px}
+figure span+span{background:#1659b5;color:white;border-radius:22px;padding:6px 12px}
+button{cursor:pointer}#time,details,small{font-size:14px;line-height:1.6}
+#time{text-align:center;color:#445654;margin:8px 0}details{border-top:1px solid #dce0dd;margin-top:20px;padding-top:16px}summary{cursor:pointer;font-weight:650;color:#175248}
+main{padding-top:17px}h1{margin:9px 0}#steps>p,ol{margin:10px 0}li{margin:12px 0}figure{margin:5px 0 8px;padding:10px 14px 12px}figure div{margin-top:11px}.hint{padding:9px 12px}
+#steps>p:first-child{font-size:15px}#notice:not(:empty)~#steps ol{margin-top:12px}
+</style></head>
+<body><main><header>ISC ETERNITY　 /　 YouTube</header>
+<h1>YouTube の閲覧連携</h1>
+<p id="notice" role="status" tabindex="-1">本人専用リンクを Safari か Chrome で開いてください。</p>
+<div id="steps" hidden>
+<p>再生数や視聴時間を社内で分析します。</p>
+<ol>
+<li><b>仕事用のチャンネルを選ぶ</b><br>投稿に使うアカウントでログインします。</li>
+<li><b>Google の警告を確認する</b>
+<figure role="img" aria-label="警告の見本。左に続ける、右に安全に戻る。">
+<figcaption>表示例　・　ここでは押せません</figcaption>
+<strong>Google はこのアプリを<br>検証していません</strong>
+<div><span>続ける</span><span>安全に戻る</span></div>
+</figure>
+Google 未審査の社内テストです。<b>accounts.google.com</b> で今回の依頼と確認でき、同意する場合だけ「続ける」へ。不安なら「安全に戻る」で中止できます。</li>
+<li><b>閲覧の２項目を確認する</b><br>YouTube と分析レポート（収益を除く）の閲覧だけです。ほかの権限が出たら中止してください。</li>
+</ol>
+<p class="hint">戻ったら同じリンクで再開できます。<br>最後に開いた画面を使ってください。</p>
+</div>
 <button id="go" hidden>Google でチャンネルを選ぶ</button>
-<p role="status" id="notice">担当者から届いた本人専用のリンクを Safari または Chrome で開いてください。</p>
-<small>連携情報は会社管理の Mac に保存し、動画別の分析に使用します。許可は Google アカウントの「サードパーティとの接続」から取り消せます。データの削除やお問い合わせは、連携を案内した担当者までご連絡ください。</small>
+<p id="time" hidden></p>
+<details><summary>エラーや「403」が出たら</summary>
+<p>「アクセスをブロック」と出たら、担当者に登録アカウントの確認を依頼してください。何度もログインする必要はありません。パスワード、認証コード、専用リンクは送らないでください。</p></details>
+<small>投稿・編集・削除はできません。連携情報は会社管理の Mac に保存します。テスト中の許可は原則７日間です。Google アカウントの「サードパーティとの接続」で取り消せます。データの削除やお問い合わせは案内した担当者まで。</small>
 </main><script>// Browser and local receiver. The invitation secret never becomes part of the topic.
 const utf8 = new TextEncoder()
 const encode = x => btoa(String.fromCharCode(...new Uint8Array(x))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
@@ -86,13 +120,14 @@ async function openLine(secret, publishable, role, receive, stopped) {
 }
 const base='https://aiisceternity-ux.github.io/artmake-staging/youtube/'
 const expected='NtDWKq4b31m3oLY6QYO3m1LVdM7tRLkAJpYmtaxK9y4'
-const storageName='isc-youtube-v1'
+const storageName='isc-youtube-v2'
 function parseTicket(raw) {
-  const [artist,label,secret,anon,...extra]=raw.split('.')
+  const [artist,label,secret,anon,expiry,...extra]=raw.split('.')
   if(!/^[a-z]{3,12}$/.test(artist)||!label||label.length>50||!/^[a-zA-Z0-9_-]{43}$/.test(secret)||!/^sb_publishable_[a-zA-Z0-9_-]{12,120}$/.test(anon)||extra.length)throw Error()
   const name=new TextDecoder('utf-8',{fatal:true}).decode(decode(label))
   if(!/^[ぁ-んァ-ン一-龯ー]{1,10}$/.test(name))throw Error()
-  return {artist,name,secret,anon}
+  if(!/^[0-9]{10}$/.test(expiry))throw Error()
+  return {artist,name,secret,anon,expires:Number(expiry)*1000}
 }
 async function loginTarget(msg,hash) {
   const url=new URL(msg.url)
@@ -109,59 +144,118 @@ async function loginTarget(msg,hash) {
 async function device() {
   const current=new URL(location.href)
   history.replaceState(null,'',current.pathname)
-  const button=document.getElementById('go'), note=document.getElementById('notice')
-  const query=current.searchParams
-  let wire,timer,req,complete=false
-  function stop(text){
-    if(complete)return
-    complete=true;clearTimeout(timer);wire?.close()
-    sessionStorage.removeItem(storageName);button.hidden=true;note.textContent=text
+  const el=id=>document.getElementById(id)
+  const button=el('go'),note=el('notice'),steps=el('steps'),time=el('time')
+  const query=current.searchParams,back=!!current.search
+  const expired='受付期限を過ぎました。担当者に新しいリンクを依頼してください。'
+  const noState='元の画面と照合できません。届いたリンクを同じブラウザで開き直してください。'
+  const messages={
+    ok:'閲覧連携が完了しました。チャンネルと分析データを確認しました。画面を閉じてください。',
+    stale:'前の操作は無効です。最後に開いた Google の画面で続けてください。',
+    denied:'許可されませんでした。中止した場合はこのまま閉じてください。403 が出た場合は担当者に登録アカウントの確認を依頼してください。',
+    cancel:'許可を中止しました。このまま閉じて大丈夫です。',
+    channel:'仕事用のチャンネルと一致しません。いつも動画を投稿しているアカウントとチャンネルを選んでください。',
+    timeout:'Google の操作開始から10分を過ぎました。',
+    limit:'開始できる回数に達しました。進行中なら最後の画面を使い、それ以外は担当者に連絡してください。',
+    scope:'閲覧の２項目と許可内容が一致しません。担当者に連絡してください。',
+    offline:'継続して閲覧できるか確認できません。担当者に連絡してください。',
+    exchange:'Google の許可を確認できませんでした。',channel_read:'チャンネルを取得できませんでした。',
+    analytics:'分析データを確認できませんでした。',existing:'すでに連携の記録があります。担当者に確認してください。',
+    storage:'保存結果を確認しています。再操作せず担当者に確認してください。'
   }
-  function problem(){stop('受付を確認できませんでした。担当者に連絡し、新しいリンクでお試しください。')}
+  function status(text,error=false) {
+    note.textContent=text
+    note.dataset.kind=error?'error':'info'
+  }
+  function stop(text,error=true) {
+    button.hidden=steps.hidden=time.hidden=true
+    status(text,error)
+    note.focus()
+  }
+  if(self!==top||current.origin+current.pathname!==base)return stop('Safari か Chrome で開いてください。')
+  if(!back&&!current.hash)return
+  let saved,ticket,info
   try{
-    if(self!==top||current.origin+current.pathname!==base)throw Error()
-    if(!current.search&&!current.hash)return
-    const back=!!current.search
-    const saved=back?JSON.parse(sessionStorage.getItem(storageName)):null
-    const ticket=back?saved.ticket:current.hash.slice(1)
-    const {artist,name,secret,anon}=parseTicket(ticket)
-    document.querySelector('h1').textContent=name+'さんの YouTube 閲覧連携'
+    if(back){
+      saved=JSON.parse(sessionStorage.getItem(storageName))
+      if(!saved||current.hash||query.getAll('state').length!==1||query.get('state')!==saved.state)return stop(noState)
+      ticket=saved.ticket
+      sessionStorage.removeItem(storageName)
+    }else ticket=current.hash.slice(1)
+    info=parseTicket(ticket)
+  }catch{return stop(back?noState:'リンクが古いか、一部が欠けています。最新の専用リンクを開いてください。')}
+  const {artist,name,secret,anon,expires}=info
+  document.querySelector('h1').textContent=name+'さんの YouTube 閲覧連携'
+  const deadline=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(expires)
+  function offer(text='',remaining=null) {
+    if(Date.now()>=expires)return stop(expired)
+    status(text,!!text)
+    button.hidden=steps.hidden=time.hidden=button.disabled=false
+    button.textContent=text?'Google でもう一度選ぶ':'Google でチャンネルを選ぶ'
+    time.textContent='受付は '+deadline+'（日本時間）まで。'+(remaining===null?'開始は合計3回まで。':'あと'+remaining+'回。')+'同じブラウザで各回10分以内に完了してください。'
+    button.onclick=()=>run({type:'begin'})
+    if(text)note.focus()
+  }
+  async function run(req){
+    const start=req.type==='begin',cancel=req.type==='cancel'
+    if(Date.now()>=expires)return stop(expired)
+    button.disabled=true
+    button.hidden=steps.hidden=time.hidden=true
+    status(start?'受付を確認しています。':cancel?'中止を確認しています。':'チャンネルを照合中です。画面を閉じずにお待ちください。')
+    note.focus()
     const nonce=encode(crypto.getRandomValues(new Uint8Array(24)))
+    let wire,timer,complete=false
+    function close(){
+      complete=true;clearTimeout(timer);wire?.close()
+    }
+    function problem(){
+      if(complete)return
+      close()
+      if(start)offer('受付と通信できませんでした。通信状況を確認しても続く場合は担当者に連絡してください。')
+      else stop(cancel?'許可を中止しました。担当者への通知は確認できません。':'結果が届いていません。再操作せず担当者に連携状況を確認してください。')
+    }
     async function receive(m){
       if(!m||m.nonce!==nonce||complete||m.artist!==artist)return
       try{
-        if(!back&&m.type==='login'){
+        if(start&&m.type==='login'){
           const url=await loginTarget(m,expected)
-          if(!/^[a-zA-Z0-9_-]{43}$/.test(m.binding))throw Error()
-          sessionStorage.setItem(storageName,JSON.stringify({ticket,state:url.searchParams.get('state'),binding:m.binding,until:Date.now()+600000}))
-          complete=true;clearTimeout(timer);wire.close()
+          if(complete)return
+          if(!/^[a-zA-Z0-9_-]{43}$/.test(m.binding)||!Number.isInteger(m.seconds)||m.seconds<1||m.seconds>600)throw Error()
+          sessionStorage.setItem(storageName,JSON.stringify({ticket,state:url.searchParams.get('state'),binding:m.binding,
+            until:Math.min(expires,Date.now()+m.seconds*1000),remaining:m.remaining}))
           location.replace(url.href)
-        }else if(back&&m.type==='result'){
-          stop(m.ok===true?'チャンネルを確認し、閲覧連携が完了しました。画面を閉じてください。':'連携を確認できませんでした。担当者にご連絡ください。')
+          close()
+        }else if(m.type==='result'){
+          close()
+          if(m.ok===true&&m.reason==='ok'&&!start&&!cancel)return stop(messages.ok,false)
+          const reason=Object.hasOwn(messages,m.reason)&&m.reason!=='ok'?m.reason:'unconfirmed'
+          const message=messages[reason]||'結果を確認できません。担当者に連絡してください。'
+          if(['cancel','denied','channel','timeout','exchange','channel_read','analytics'].includes(reason)){
+            if(m.remaining>0)return offer(message,m.remaining)
+            return stop(message+' 再開する場合は新しいリンクを依頼してください。')
+          }
+          stop(message)
         }
       }catch{problem()}
     }
-    async function start(){
-      button.disabled=true
-      note.textContent=back?'チャンネルを照合しています。画面を閉じずにお待ちください。':'受付を確認しています。'
-      timer=setTimeout(problem,back?100000:25000)
+    try{
+      timer=setTimeout(problem,start||cancel?25000:105000)
       wire=await openLine(secret,anon,'phone',receive,problem)
+      if(complete)return wire.close()
       await wire.send({...req,nonce,artist,name})
-    }
-    if(back){
-      if(current.hash||saved.until<Date.now()||query.getAll('state').length!==1||query.get('state')!==saved.state)throw Error()
-      sessionStorage.removeItem(storageName)
-      if(query.has('error'))return stop('許可を中止しました。新しい連携は保存していません。')
-      if(query.getAll('code').length!==1||!query.get('code')||query.get('code').length>4096)throw Error()
-      req={type:'finish',binding:saved.binding,state:saved.state,code:query.get('code')}
-      await start()
-    }else{
-      sessionStorage.removeItem(storageName)
-      req={type:'begin'}
-      note.textContent='お名前を確かめて、同じブラウザで10分以内に許可してください。'
-      button.hidden=false;button.onclick=()=>start().catch(problem)
-    }
-  }catch{problem()}
+    }catch{problem()}
+  }
+  if(Date.now()>=expires)return stop(expired)
+  if(!back)return offer()
+  if(Date.now()>=saved.until)return saved.remaining>0?offer(messages.timeout,saved.remaining):stop(messages.limit)
+  if(query.has('error')){
+    if(query.has('code')||query.getAll('error').length!==1)return stop(noState)
+    return run({type:'cancel',binding:saved.binding,state:saved.state,denied:query.get('error')==='access_denied'})
+  }
+  if(query.getAll('code').length!==1||!query.get('code')||query.get('code').length>4096)return stop(noState)
+  await run({type:'finish',binding:saved.binding,state:saved.state,code:query.get('code')})
 }
+// Reopening a fragment on the same tab may not navigate to a new document.
+window.addEventListener('hashchange',()=>{if(location.hash)location.reload()})
 device().catch(()=>{})
 </script></body></html>
